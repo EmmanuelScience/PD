@@ -948,6 +948,7 @@ module tage #(
     logic [31:0] overall_correct;
     // Enhanced statistics display
     always @(posedge clk_i) begin
+        /*
         if (mem_paddr != '0) begin
             // Check if writing to tohost (simulation end)
             if (mem_paddr[31:0] == 32'h80001000) begin  // Common tohost address
@@ -1014,6 +1015,7 @@ module tage #(
                 $display("========================================");
             end
         end
+        */
     end
 
 endmodule
