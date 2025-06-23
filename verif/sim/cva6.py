@@ -458,7 +458,7 @@ def generate_yaml_report(yaml_path, target, isa, test, testlist, iss, initial_cr
 
 
 def run_test(test, iss_yaml, isa, target, mabi, gcc_opts, iss_opts, output_dir,
-             setting_dir, debug_cmd, linker, priv, spike_params, test_name=None, iss_timeout=500, testlist="custom"):
+             setting_dir, debug_cmd, linker, priv, spike_params, test_name=None, iss_timeout=500000, testlist="custom"):
   """Run a directed test with ISS
 
   Args:
@@ -508,13 +508,18 @@ def run_test(test, iss_yaml, isa, target, mabi, gcc_opts, iss_opts, output_dir,
   if test_type != "o":
     # gcc compilation
     logging.info("Compiling test: %s" % test_path)
-    cmd = ("%s %s \
-          -I%s/dv/user_extension \
-            -T%s %s -o %s " % \
-          (get_env_var("RISCV_CC", debug_cmd = debug_cmd), test_path, cwd,
-              linker, gcc_opts, elf))
+    if "veri-testharness-pk" not in iss_list:
+
+        cmd = ("%s %s \
+              -I%s/dv/user_extension \
+                -T%s %s -o %s " % \
+              (get_env_var("RISCV_CC", debug_cmd = debug_cmd), test_path, cwd,
+                  linker, gcc_opts, elf))
+    else: # veri-testharness with proxy kernel enabled.
+        cmd= ("%s %s %s -o %s " % (get_env_var("RISCV_CC", debug_cmd = debug_cmd), test_path, gcc_opts, elf))
     cmd += (" -march=%s" % isa)
     cmd += (" -mabi=%s" % mabi)
+    logging.info("Compilation cmd: %s" % cmd)
     run_cmd(cmd, debug_cmd = debug_cmd)
   log_list = []
   # ISS simulation
@@ -732,13 +737,13 @@ def parse_args(cwd):
                       help="RISC-V ISA privilege models")
   parser.add_argument("-m", "--mabi", type=str, default="",
                       help="mabi used for compilation", dest="mabi")
-  parser.add_argument("--gen_timeout", type=int, default=360,
+  parser.add_argument("--gen_timeout", type=int, default=360000,
                       help="Generator timeout limit in seconds")
   parser.add_argument("--end_signature_addr", type=str, default="0",
                       help="Address that privileged CSR test writes to at EOT")
   parser.add_argument("--iss_opts", type=str, default="",
                       help="Any ISS command line arguments")
-  parser.add_argument("--iss_timeout", type=int, default=500,
+  parser.add_argument("--iss_timeout", type=int, default=500000,
                       help="ISS sim timeout limit in seconds")
   parser.add_argument("--iss_yaml", type=str, default="",
                       help="ISS setting YAML")
@@ -857,6 +862,8 @@ def load_config(args, cwd):
     else:
       args.linker = cwd + f"/../../config/gen_from_riscv_config/linker/link.ld"
 
+  print("Linker file: " + args.linker)
+
   # Keep the core_setting_dir option to be backward compatible, suggest to use
   # --custom_target
   if args.core_setting_dir:
@@ -964,6 +971,15 @@ def load_config(args, cwd):
 
   args.spike_params = get_full_spike_param_args(args.spike_params) if args.spike_params else ""
 
+def install_pk(isa, mabi):
+    curr_dir = os.path.dirname(__file__)
+    repo_home_dir = os.path.join(curr_dir, './../..')
+    logging.info(f"Installing proxy kernel for {isa} and {mabi}")
+    pk_install_log = run_cmd(f"{repo_home_dir}/verif/regress/install-pk.sh {isa} {mabi}")
+    pk_logfile_name = str(repo_home_dir) + "/verif/sim/pk-install.log"
+    logging.info(f"pk installation logs at {pk_logfile_name}")
+    with open(pk_logfile_name, 'w') as file:
+        file.write(f"{pk_install_log}\n")
 
 def incorrect_version_exit(tool, tool_version, required_version):
   if tool == "Spike":
@@ -1154,6 +1170,9 @@ def main():
       for i in isa_extension_list:
         if i!= "":
           args.isa += (f"_{i}")
+
+    if "veri-testharness-pk" in args.iss: # install RISC-V proxy kernel with appropriate ISA and MABI
+        install_pk(args.isa, args.mabi)
 
     if args.verilog_style_check:
       logging.debug("Run style check")

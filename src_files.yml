@@ -23,6 +23,7 @@ ariane:
     src/frontend/btb.sv,
     src/frontend/bht.sv,
     src/frontend/bht2lvl.sv,
+    src/frontend/tage_bp.sv,
     src/frontend/ras.sv,
     src/frontend/instr_scan.sv,
     src/frontend/frontend.sv,

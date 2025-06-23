@@ -24,7 +24,7 @@
 module bht #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type bht_update_t = logic,
-    parameter int unsigned NR_ENTRIES = 1024
+    parameter int unsigned NR_ENTRIES = 2048
 ) (
     // Subsystem Clock - SUBSYSTEM
     input logic clk_i,
@@ -38,6 +38,7 @@ module bht #(
     input logic [CVA6Cfg.VLEN-1:0] vpc_i,
     // Update bht with resolved address - EXECUTE
     input bht_update_t bht_update_i,
+    input logic [CVA6Cfg.PLEN-1:0] mem_paddr, // Memory physical address - MEMORY
     // Prediction from bht - FRONTEND
     output ariane_pkg::bht_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_prediction_o
 );
@@ -79,6 +80,7 @@ module bht #(
     end
 
     always_comb begin : update_bht
+    //CVA6Cfg.MyTestEn = 0;  // disable MyTestEn for BHT
       bht_d = bht_q;
       saturation_counter = bht_q[update_pc][update_row_index].saturation_counter;
 
@@ -106,7 +108,7 @@ module bht #(
       if (!rst_ni) begin
         for (int unsigned i = 0; i < NR_ROWS; i++) begin
           for (int j = 0; j < CVA6Cfg.INSTR_PER_FETCH; j++) begin
-            bht_q[i][j] <= '0;
+            bht_q[i][j] = '0;
           end
         end
       end else begin

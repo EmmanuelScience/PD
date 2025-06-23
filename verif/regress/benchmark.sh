@@ -7,6 +7,12 @@
 #
 # Original Author: Guillaume Chauvon (guillaume.chauvon@thalesgroup.com)
 
+# export NUM_JOBS=$(nproc)
+# export DV_SIMULATORS=veri-testharness 
+# export RISCV=~/riscv-toolchain.bare/riscv
+# export RISCV_CC=~/riscv-toolchain.bare/riscv/bin/riscv64-unknown-elf-gcc
+# export DV_TARGET=cv64a6_imafdc_sv39
+
 # where are the tools
 if [ -z "$RISCV" ]; then
   echo "Error: RISCV variable undefined"
@@ -14,7 +20,7 @@ if [ -z "$RISCV" ]; then
 fi
 
 if [ -z "$DV_SIMULATORS" ]; then
-  DV_SIMULATORS=veri-testharness,spike
+  DV_SIMULATORS=veri-testharness
 fi
 
 # install the required tools
@@ -47,7 +53,7 @@ GCC_CFLAGS=(
         -nostdlib
         -nostartfiles
         -lgcc
-        -O3 --no-inline
+        -O2 --no-inline
         -I../tests/custom/env
         -I../tests/custom/common
         -DNOPRINT
@@ -65,11 +71,13 @@ python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/pmp/pmp.c                  --sv_seed
 python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/qsort/qsort_main.c         --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/qsort/"
 python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/rsort/rsort.c              --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/rsort/"
 python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/spmv/spmv_main.c           --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/spmv/"
+python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/towers/towers_main_copy.c       --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/towers/"
 python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/towers/towers_main.c       --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/towers/"
 python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/vvadd/vvadd_main.c         --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/vvadd/"
+python3 cva6.py $CVA6_FLAGS --c_tests $BDIR/custom/custom.c            --sv_seed 1 --gcc_opts "                            $GCC_OPTS -I$BDIR/custom/"
 
-make clean
-make -C verif/sim clean_all
+
+rm /mnt/c/chomsky/Academics/Spring-2025/PD/cva6/verif/sim/*.o
 
 cd -
 

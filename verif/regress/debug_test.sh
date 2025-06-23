@@ -60,7 +60,7 @@ cflags=(
         -I../tests/custom/debug_test/bsp
 )
 
-default_target="cv32a6_imac_sv0"
+default_target="cv64a6_imafdc_sv39"
 
 link_ld="../tests/custom/debug_test/bsp/link.ld"
 

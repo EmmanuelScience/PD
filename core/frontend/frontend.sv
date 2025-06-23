@@ -14,7 +14,6 @@
 //
 // This module interfaces with the instruction cache, handles control
 // change request from the back-end and does branch prediction.
-
 module frontend
   import ariane_pkg::*;
 #(
@@ -63,8 +62,10 @@ module frontend
     // Handshake's valid between fetch and decode - ID_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0] fetch_entry_valid_o,
     // Handshake's ready between fetch and decode - ID_STAGE
-    input logic [CVA6Cfg.NrIssuePorts-1:0] fetch_entry_ready_i
+    input logic [CVA6Cfg.NrIssuePorts-1:0] fetch_entry_ready_i,
+    input logic [CVA6Cfg.PLEN-1:0] mem_paddr // Physical address of the memory request - MEM
 );
+
 
   localparam type bht_update_t = struct packed {
     logic                    valid;
@@ -154,6 +155,52 @@ module frontend
   logic [CVA6Cfg.INSTR_PER_FETCH-1:0] taken_rvc_cf;
 
   logic                               serving_unaligned;
+  // ===========================
+  // Branch Prediction Tracking
+  // ===========================
+  logic [63:0] total_branches;
+  logic [63:0] correct_predictions;
+  logic [63:0] mispredictions;
+  logic [63:0] total_instructions;
+  logic [63:0] cycle_count;
+  
+  // Track instruction count
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      total_instructions <= '0;
+    end else begin
+      // Count valid instructions being sent to decode
+      for (int i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
+        if (fetch_entry_valid_o[i] && fetch_entry_ready_i[i]) begin
+          total_instructions <= total_instructions + 1;
+        end
+      end
+    end
+  end
+
+  // Track branch prediction statistics
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      total_branches <= '0;
+      correct_predictions <= '0;
+      mispredictions <= '0;
+      cycle_count <= '0;
+    end else begin
+      cycle_count <= cycle_count + 1;
+      
+      // Count resolved branches
+      if (resolved_branch_i.valid && (resolved_branch_i.cf_type == ariane_pkg::Branch )) begin
+        total_branches <= total_branches + 1;
+        
+        if (resolved_branch_i.is_mispredict) begin
+          mispredictions <= mispredictions + 1;
+        end else begin
+          correct_predictions <= correct_predictions + 1;
+        end
+      end
+    end
+  end
+
   // Re-align instructions
   instr_realign #(
       .CVA6Cfg(CVA6Cfg)
@@ -169,6 +216,53 @@ module frontend
       .addr_o             (addr),
       .instr_o            (instr)
   );
+
+  //display rvfi probes
+    import "DPI-C" function byte read_symbol (input string symbol_name, inout longint unsigned address);
+
+  longint unsigned TOHOST_ADDR;
+
+  initial begin
+    TOHOST_ADDR = '0;
+    read_symbol("tohost", TOHOST_ADDR);
+    $display("*** [frontend] INFO: TOHOST address initialized to %h", TOHOST_ADDR);
+  end
+
+  always @(posedge clk_i) begin
+    if (TOHOST_ADDR != '0) begin
+      if (mem_paddr == TOHOST_ADDR) begin
+        $display("*** [frontend] INFO: Writing to tohost address %h", TOHOST_ADDR);
+        
+        // Print branch prediction statistics
+        $display("========================================");
+        $display("    BRANCH PREDICTION STATISTICS");
+        $display("========================================");
+        $display("Total Cycles:          %0d", cycle_count);
+        $display("Total Instructions:    %0d", total_instructions);
+        $display("Total Branches:        %0d", total_branches);
+        $display("Correct Predictions:   %0d", correct_predictions);
+        $display("Mispredictions:        %0d", mispredictions);
+        
+        if (total_branches > 0) begin
+          real accuracy;
+          accuracy = (real'(correct_predictions) / real'(total_branches)) * 100.0;
+          $display("Branch Accuracy:       %.2f%%", accuracy);
+        end else begin
+          $display("Branch Accuracy:       N/A (no branches)");
+        end
+        
+        if (total_instructions > 0) begin
+          real mpki;
+          mpki = (real'(mispredictions) / real'(total_instructions)) * 1000.0;
+          $display("MPKI:                  %.3f", mpki);
+        end else begin
+          $display("MPKI:                  N/A");
+        end
+        
+        $display("========================================");
+      end
+    end
+  end
   // --------------------
   // Branch Prediction
   // --------------------
@@ -205,6 +299,10 @@ module frontend
   logic [CVA6Cfg.INSTR_PER_FETCH-1:0] is_return;
   logic [CVA6Cfg.INSTR_PER_FETCH-1:0] is_jalr;
 
+  initial begin
+    $display("CVA6Cfg.INSTR_PER_FETCH = %0d", CVA6Cfg.INSTR_PER_FETCH);
+  end
+
   for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
     // branch history table -> BHT
     assign is_branch[i] = instruction_valid[i] & (rvi_branch[i] | rvc_branch[i]);
@@ -217,6 +315,7 @@ module frontend
     // unconditional jumps with unknown target -> BTB
     assign is_jalr[i] = instruction_valid[i] & ~is_return[i] & (rvi_jalr[i] | rvc_jalr[i] | rvc_jr[i]);
   end
+
 
   // taken/not taken
   always_comb begin
@@ -522,6 +621,7 @@ module frontend
         .debug_mode_i,
         .vpc_i           (vpc_bht),
         .bht_update_i    (bht_update),
+        .mem_paddr    (mem_paddr),
         .bht_prediction_o(bht_prediction)
     );
   end else if (CVA6Cfg.BPType == config_pkg::PH_BHT) begin : bht2lvl_gen
@@ -536,6 +636,56 @@ module frontend
         .bht_update_i    (bht_update),
         .bht_prediction_o(bht_prediction)
     );
+  end else if (CVA6Cfg.BPType == config_pkg::TAGE) begin : tage_gen
+    // TAGE predictor instantiation
+    tage #(
+        .CVA6Cfg     (CVA6Cfg),
+        .bht_update_t(bht_update_t),
+        .NR_ENTRIES  (CVA6Cfg.BHTEntries)
+    ) i_tage (
+        .clk_i,
+        .rst_ni,
+        .flush_bp_i      (flush_bp_i),
+        .debug_mode_i,
+        .vpc_i           (vpc_bht),
+        .bht_update_i    (bht_update),
+        .mem_paddr    (mem_paddr),
+        .cf_mask_i  (is_branch),          //  <── NEW
+        .bht_prediction_o(bht_prediction)
+    );
+  end
+
+  final begin
+    //print the final cycle count
+    $display("Final cycle count: %0d", cycle_count);
+    
+    // Also print final statistics
+    $display("========================================");
+    $display("  FINAL BRANCH PREDICTION STATISTICS");
+    $display("========================================");
+    $display("Total Cycles:          %0d", cycle_count);
+    $display("Total Instructions:    %0d", total_instructions);
+    $display("Total Branches:        %0d", total_branches);
+    $display("Correct Predictions:   %0d", correct_predictions);
+    $display("Mispredictions:        %0d", mispredictions);
+    
+    if (total_branches > 0) begin
+      real accuracy;
+      accuracy = (real'(correct_predictions) / real'(total_branches)) * 100.0;
+      $display("Branch Accuracy:       %.2f%%", accuracy);
+    end else begin
+      $display("Branch Accuracy:       N/A (no branches)");
+    end
+    
+    if (total_instructions > 0) begin
+      real mpki;
+      mpki = (real'(mispredictions) / real'(total_instructions)) * 1000.0;
+      $display("MPKI:                  %.3f", mpki);
+    end else begin
+      $display("MPKI:                  N/A");
+    end
+    
+    $display("========================================");
   end
 
   // we need to inspect up to CVA6Cfg.INSTR_PER_FETCH instructions for branches

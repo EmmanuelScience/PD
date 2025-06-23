@@ -50,3 +50,20 @@ Bender.lock
 # Both following lines are needed to list contents of ISA manual build dir.
 !/vendor/riscv/riscv-isa-manual/build/
 !/vendor/riscv/riscv-isa-manual/build/*
+branch_prediction_summaryBHT_2048.txt
+branch_prediction_summaryBHT.txt
+branch_prediction_summaryTAGE_2048.txt
+branch_prediction_summaryTAGE_BHT.txt
+branch_prediction_summaryTAGE_V2.txt
+branch_prediction_summaryTAGE_V3.txt
+branch_prediction_summaryTAGE_V4.txt
+branch_prediction_summaryTAGE.txt
+extract_branch_stats.py
+matrix.elf
+pipeline.png
+tage-presentation.html
+tage.png
+verif/tests/custom/eembc/thcfg_fixed.h
+verif/tests/custom/eembc/thal_cva6.c
+verif/tests/custom/eembc/syscalls_eembc.c
+verif/tests/custom/eembc/crt0_eembc.s

@@ -688,7 +688,8 @@ module cva6
       .icache_dreq_i      (icache_dreq_cache_if),
       .fetch_entry_o      (fetch_entry_if_id),
       .fetch_entry_valid_o(fetch_valid_if_id),
-      .fetch_entry_ready_i(fetch_ready_id_if)
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .mem_paddr       (rvfi_mem_paddr)
   );
 
   // ---------
@@ -1760,6 +1761,11 @@ module cva6
     $fclose(f);
   end
 `endif  // VERILATOR
+
+final begin
+    //print the final cycle count
+    $display("Final cycle count: %0d", cycles);
+  end
   //pragma translate_on
 
 

@@ -30,6 +30,7 @@ SECTIONS
   . = ALIGN(0x1000);
   .text.startup : { *(.text.startup) }
   . = ALIGN(0x1000); 
+  . = 0x80040000;
   _end_text = .;
   . = ALIGN(0x1000);
   .rodata : { *(.rodata*)}
@@ -41,7 +42,7 @@ SECTIONS
   .kernel_stack : { *(.kernel_stack) }
   .data : { *(.data) }
   .sdata : {
-    __global_pointer$ = . + 0x800;
+    __global_pointer$ = . + 0x80000;
     *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
     *(.sdata .sdata.* .gnu.linkonce.s.*)
   }

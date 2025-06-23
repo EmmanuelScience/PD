@@ -36,10 +36,11 @@ package config_pkg;
   } cache_type_t;
 
   /// Branch predictor parameter
-  typedef enum logic {
-    BHT = 0,  // Bimodal predictor
-    PH_BHT = 1  // Private History Bimodal predictor
-  } bp_type_t;
+  typedef enum logic [1:0] {
+    BHT,     // Branch History Table (existing)
+    PH_BHT,  // 2-level Branch History Table (existing) 
+    TAGE     // TAGE Branch Predictor (new)
+} bp_type_t;
 
   /// Data and Address length
   typedef enum logic [3:0] {
@@ -234,6 +235,8 @@ package config_pkg;
     bit unsigned                 UseSharedTlb;
     // MMU depth of shared TLB
     int unsigned                 SharedTlbDepth;
+
+    bit MyTestEn; // This is a test parameter, used to check the configuration passing mechanism
   } cva6_user_cfg_t;
 
   typedef struct packed {
